@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terrain Cutter — rough terrain tiles for 3D printing</title>
+<style>
+  :root { --bg:#ffffff; --panel:#f8f9fa; --line:#dee2e6; --ink:#212529; --mute:#6c757d; --acc:#d9480f; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); display: flex; }
+  aside { width: 360px; flex: none; height: 100%; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 14px 14px 30px; }
+  main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; }
+  #view { flex: 1; min-height: 0; }
+  #view canvas { display: block; touch-action: none; }
+  h1 { font-size: 16px; margin: 0 0 2px; } .sub { color: var(--mute); margin: 0 0 12px; }
+  h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin: 18px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 0; }
+  label span { flex: 1; }
+  input[type=number], input[type=text], select { width: 104px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; font: inherit; background: #fff; color: inherit; }
+  select { width: 170px; } input[type=range] { width: 150px; }
+  .pair { display: flex; gap: 6px; } .pair input { width: 62px; }
+  button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; color: inherit; }
+  button:hover { border-color: #adb5bd; } button.primary { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .note { color: var(--mute); font-size: 12px; margin: 6px 0; }
+  #warn, #ferr { color: #c92a2a; font-size: 12px; min-height: 0; }
+  #stats .r { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px dotted var(--line); }
+  #stats b { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .bar { position: absolute; top: 10px; left: 10px; display: flex; gap: 0; }
+  .bar button { border-radius: 0; } .bar button:first-child { border-radius: 4px 0 0 4px; } .bar button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+  .bar button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  #hint { padding: 7px 12px; border-top: 1px solid var(--line); color: var(--mute); font-size: 12px; background: var(--panel); }
+  @media (max-width: 760px) { body { flex-direction: column-reverse; } aside { width: 100%; height: 48%; border-right: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Terrain Cutter</h1>
+  <p class="sub">Pick a terrain, place the cut, export as many printable tiles as you need.</p>
+
+  <label><span>Terrain source</span>
+    <select id="source">
+      <option value="lab">Lab reference (Libo 8 mm)</option>
+      <option value="random">Random, band-limited</option>
+      <option value="file">My own height map</option>
+    </select></label>
+  <div id="box-lab" class="note">The 800 × 100 mm runway terrain used in the adult centipede experiments, stored at the printed (adult) scale. Scale 1 and height ×1 reproduce the "rough" runway; ×0.5 is "mild"; ×0 is flat.</div>
+  <div id="box-random" hidden>
+    <label><span>Field length / width (mm)</span><span class="pair"><input id="rlen" type="number" value="600"><input id="rwid" type="number" value="300"></span></label>
+    <label><span>Shortest / longest wavelength (mm)</span><span class="pair"><input id="lmin" type="number" value="10"><input id="lmax" type="number" value="80"></span></label>
+    <label><span>Large-feature weight (0–3)</span><input id="alpha" type="number" value="1.5" step="0.1"></label>
+    <label><span>RMS height Sq (mm)</span><input id="rsq" type="number" value="4" step="0.5"></label>
+    <label><span>Seed</span><input id="seed" type="number" value="1"></label>
+    <div class="btns"><button id="regen">Generate</button><button id="newseed">New seed</button></div>
+  </div>
+  <div id="box-file" hidden>
+    <label><span>Sample spacing (mm)</span><input id="fstep" type="number" value="0.5" step="0.1"></label>
+    <label><span>Image: white = height (mm)</span><input id="fhmax" type="number" value="20"></label>
+    <input id="file" type="file" accept=".npy,image/*" style="width:100%">
+    <div class="note">A 2-D <code>.npy</code> array (rows along the length, heights in mm) or a grayscale image.</div>
+    <div id="ferr"></div>
+  </div>
+  <div id="srcinfo" class="note"></div>
+
+  <h2>Size and roughness</h2>
+  <label><span>Uniform scale (X, Y and Z)</span><input id="scale" type="number" value="1" step="0.05"></label>
+  <label><span>Height multiplier <b id="hmulv"></b></span><input id="hmul" type="range" min="0" max="2.5" step="0.05" value="1"></label>
+
+  <h2>Cut</h2>
+  <label><span>Centre X / Y (mm)</span><span class="pair"><input id="cx" type="number"><input id="cy" type="number"></span></label>
+  <label><span>Length / width (mm)</span><span class="pair"><input id="len" type="number"><input id="wid" type="number"></span></label>
+  <label><span>Rotation (°)</span><input id="ang" type="number" step="1"></label>
+  <label><span>Tiles along length / width</span><span class="pair"><input id="nx" type="number" min="1" step="1"><input id="ny" type="number" min="1" step="1"></span></label>
+  <div class="btns"><button id="fitall">Cut whole source</button><button id="preset">Lab runway preset</button></div>
+  <div id="warn"></div>
+
+  <h2>Printable body</h2>
+  <label><span>Underside</span>
+    <select id="mode"><option value="solid">Solid, flat base</option><option value="shell">Open back (thin shell)</option></select></label>
+  <label><span>Thickness under lowest point (mm)</span><input id="base" type="number" value="2" step="0.2"></label>
+  <div id="shellopts">
+    <label><span>Skin thickness (mm)</span><input id="skin" type="number" value="2" step="0.2"></label>
+    <label><span>Rim width (mm)</span><input id="rim" type="number" value="2" step="0.2"></label>
+  </div>
+  <label><span>Number + arrow on the back</span><input id="label" type="checkbox" checked></label>
+  <label><span>Engraving depth (mm)</span><input id="ldepth" type="number" value="0.6" step="0.1"></label>
+  <label><span>Mesh grid step (mm)</span><input id="step" type="number" step="0.1"></label>
+
+  <h2>Result</h2>
+  <div id="stats"></div>
+
+  <h2>Export</h2>
+  <label><span>File name prefix</span><input id="prefix" type="text" value="Terrain"></label>
+  <div class="btns"><button id="expzip" class="primary">Download all tiles (ZIP)</button><button id="expsep">Separate STL files</button></div>
+  <div id="expmsg" class="note"></div>
+  <div class="note">Units are millimetres. Every tile shares one height datum, so neighbours meet without a step. The ZIP also holds <code>terrain_parameters.json</code>, which records everything needed to regenerate the same tiles.</div>
+</aside>
+<main>
+  <div id="view"></div>
+  <div class="bar"><button id="vsrc" class="on">Terrain + cut</button><button id="vtiles">Tile preview</button></div>
+  <div id="hint"></div>
+</main>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>
