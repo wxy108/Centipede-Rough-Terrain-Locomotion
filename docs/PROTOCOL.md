@@ -7,16 +7,18 @@ the runway walls to trigger fast running.
 ## Setup
 
 - **Runway**: 800 × 100 mm terrain (three printed tiles, see [TERRAIN.md](TERRAIN.md)) between
-  two walls. A thin band of petroleum jelly along the top of the walls keeps the animal in.
+  two walls. Petroleum jelly on the walls keeps the animal from climbing out.
 - **Backlight**: 24 V LED strips with a diffuser under the runway, on an aluminium-extrusion
   frame. The animal is imaged as a dark silhouette.
-- **Camera**: Basler a2A5320-34g5m (monochrome, 5GigE) with an 8 mm lens, mounted overhead.
+- **Camera**: Basler a2A5320-34g5m (monochrome, 5GigE) with an 8 mm lens (Edmund Optics #86-569), mounted overhead.
 - **Stimulus**: horizontal copper strips on the inside of both walls, alternating between two
   poles. A bench DC supply feeds them through a 400 kΩ series resistor and a relay. An Arduino
   UNO R4 WiFi closes the relay for one timed pulse per button press (1 s by default, at least
   0.5 s between pulses) and logs each on/off time. A second button switches the backlight.
-  Voltage is chosen per animal by stepping up from a low value until the animal responds. Keep
-  the stimulus loop floating and current-limited, and wear insulating gloves when the supply is on.
+  In our bench tests the animal did not react at 30 V, started moving at 50 V and ran in bursts
+  at 160 V (supply voltage, before the series resistor). These are observations, not a
+  validated stimulation setting. Keep the stimulus loop floating and current-limited, and wear
+  insulating gloves when the supply is on.
 
 ## Recording
 
@@ -33,10 +35,9 @@ the runway walls to trigger fast running.
 1. Install the terrain for this condition; switch on the backlight; choose the material preset.
 2. Check focus, exposure and that the whole runway is inside the region of interest.
 3. Place one animal on the runway and let it move freely. Record spontaneous runs.
-4. For stimulated runs, press the stimulus button once while the animal is on the runway; wait
-   for it to settle before the next pulse.
-5. Log animal ID, time, duration and terrain for each trial. Return the animal to its housing.
-6. Wipe the runway before the next animal. Repeat for each terrain condition.
+4. For stimulated runs, press the stimulus button once while the animal is on the runway.
+5. Log animal ID, time, duration and terrain for each trial.
+6. Repeat for each animal and each terrain condition.
 
 ## Analysis
 

@@ -65,25 +65,25 @@ peak-to-valley and RMS height.
 
 ## 5. Printing
 
-- Printer: Bambu Lab H2D. The tile length was chosen to fit its bed.
-- Material: PETG at first, PLA later. The runway is filmed against a backlight, so the tile's
-  translucency changes the image: camera exposure and gain have to be set per material (see the
-  protocol).
-- Layer height 0.16 mm for the solid tiles; sparse gyroid infill (8 %) is enough.
-- Check the slicer preview at every seam edge and at the steepest slopes before printing.
+- Printer: Bambu Lab H2D. Tiles are split so that each fits the bed.
+- Material: both PLA and PETG have been used. The runway is filmed against a backlight, so the
+  tile's translucency changes the image: camera exposure and gain are set per material (see
+  the protocol).
+- The first solid tiles were printed at 0.16 mm layer height with 8 % gyroid infill.
+- Open-back tiles were printed standing upright; solid flat-base tiles print flat on the bed.
 
 ## 6. What we changed, and why
 
 | Date (2026) | Version | Note |
 |---|---|---|
-| Nov 3 | Eight solid 220.5 mm square tiles (441 × 882 mm panel), numbered backs | First print of the terrain as a wide panel. |
-| Nov 5–6 | 800 × 100 mm strip | Switched to a narrow runway so the animal stays in the camera's field. |
-| Nov 13 | Mild (*H* = 0.5) and flat tiles, open back, printed upright | Added the lower roughness levels. |
-| Nov 17 | Open back without the top ramp | Simplified geometry of the rough and mild sets. |
+| Nov 3 | Eight solid 220.5 mm square tiles (441 × 882 mm panel), numbered backs | First print of the terrain. |
+| Nov 5–6 | 800 × 100 mm strip | Changed to the narrow runway footprint used since. |
+| Nov 13 | Mild (*H* = 0.5) and flat tiles, open back, printed upright, PETG | Added the lower roughness levels. |
+| Nov 17 | Open back without the top ramp | Rough and mild sets in the open-back form used for the experiments. |
 | Nov 30 | *H* = 1.5 set, numbers on the back | A rougher level. The diagonal supports in the open back were removed. |
-| Dec 1 | *H* = 1.5 with solid flat base | The open-back *H* = 1.5 tiles could not be printed reliably; filling the underside fixed it. |
+| Dec 1 | *H* = 1.5 with solid flat base | The open-back *H* = 1.5 tiles could not be printed, so the underside was filled. |
 | Dec 7 | PLA | Change of print material; recording preset changed with it. |
 
-Practical lessons: an open back saves material but becomes hard to print as the relief gets
-taller; a solid flat base is the safe choice. Number the backs. Keep one height datum for the
+Practical lessons: an open back saves material but became unprintable for us at the tallest
+relief; a solid flat base is the safe choice. Number the backs. Keep one height datum for the
 whole set or the seams will show a step.
