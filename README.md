@@ -7,6 +7,7 @@ protocol, and a browser app that cuts any terrain into printable STL tiles.
 | | |
 |---|---|
 | [`app/index.html`](app/index.html) | **Terrain Cutter.** Download this one file and open it in a browser. No install, works offline. |
+| [`python/terrain_cutter.py`](python/terrain_cutter.py) | **Terrain Cutter in Python.** Same maths, as a command-line tool with an optional mouse window. Needs numpy (matplotlib for the window). |
 | [`docs/TERRAIN.md`](docs/TERRAIN.md) | Where the terrain comes from, how it was scaled, modelled and printed, and what we changed along the way. |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Short experiment protocol: setup, stimulus, recording, tracking. |
 | [`data/`](data) | The reference terrain as a height array (`.npy`, mm, 0.5 mm grid, 800 × 100 mm). |
@@ -38,7 +39,29 @@ printing. "Tile preview" shows the exact solids that will be exported.
 
 To reproduce our runway: press **Lab runway preset** (800 × 100 mm, three tiles) and export.
 
-### Building from source
+### Python version
+
+```
+pip install -r python/requirements.txt
+
+python python/terrain_cutter.py --out tiles                       # lab runway: 800 x 100 mm, 3 tiles, H = 1
+python python/terrain_cutter.py --hmul 0.5 --mode shell --out mild  # mild, open back
+python python/terrain_cutter.py --gui --length 300 --width 100    # place the cut with the mouse
+python python/terrain_cutter.py --source random --seed 7 --center 300 150 \
+       --length 320 --width 120 --angle 30 --tiles 4 2 --out tiles
+python python/terrain_cutter.py --params terrain_parameters.json --out tiles
+```
+
+`--gui` opens a top view: drag inside the frame to move the cut, drag the blue dot (or turn the
+wheel) to rotate, drag a corner to resize, then press **Export STL**. `--source` also takes the
+path of your own 2-D `.npy` height map. `--help` lists every option.
+
+Both versions build the same geometry: for the same settings their tiles agree to within the
+0.001 mm rounding of the comparison, and a random terrain with a given seed is identical in
+both. `terrain_parameters.json` written by either one can be replayed with `--params`. Only the
+style of the engraved number differs.
+
+### Building the browser app from source
 
 ```
 npm install

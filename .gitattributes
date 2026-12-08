@@ -1,0 +1,4 @@
+# built / generated files: keep them out of the language statistics and collapse them in diffs
+app/index.html linguist-generated=true
+src/reference.js linguist-generated=true
+package-lock.json linguist-generated=true
