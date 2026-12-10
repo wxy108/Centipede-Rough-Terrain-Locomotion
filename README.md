@@ -49,12 +49,18 @@ python python/terrain_cutter.py --hmul 0.5 --mode shell --out mild  # mild, open
 python python/terrain_cutter.py --gui --length 300 --width 100    # place the cut with the mouse
 python python/terrain_cutter.py --source random --seed 7 --center 300 150 \
        --length 320 --width 120 --angle 30 --tiles 4 2 --out tiles
+python python/terrain_cutter.py --hmul 0 --hmul-end 1.25 --tile-lengths 267 266 267 --out gradient
 python python/terrain_cutter.py --params terrain_parameters.json --out tiles
 ```
 
 `--gui` opens a top view: drag inside the frame to move the cut, drag the blue dot (or turn the
 wheel) to rotate, drag a corner to resize, then press **Export STL**. `--source` also takes the
 path of your own 2-D `.npy` height map. `--help` lists every option.
+
+`--hmul-end` makes a roughness gradient: the height multiplier goes from `--hmul` at the start of
+the cut to `--hmul-end` at its end (`--ramp linear` or `smooth`), scaled about the mean height so
+the surface stays level on average. `--tile-lengths` sets unequal tile lengths. These two options
+are in the Python version only.
 
 Both versions build the same geometry: for the same settings their tiles agree to within the
 0.001 mm rounding of the comparison, and a random terrain with a given seed is identical in

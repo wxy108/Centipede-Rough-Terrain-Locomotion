@@ -14,6 +14,9 @@ Examples
   python terrain_cutter.py --source random --seed 7 --sq 4 --center 300 150 \
       --length 320 --width 120 --angle 30 --tiles 4 2 --mode shell --out tiles
 
+  # roughness gradient: flat at one end, H = 1.25 at the other, lab tile lengths
+  python terrain_cutter.py --hmul 0 --hmul-end 1.25 --tile-lengths 267 266 267 --out gradient
+
   # regenerate tiles from a terrain_parameters.json written by either version
   python terrain_cutter.py --params terrain_parameters.json --out tiles
 
@@ -93,26 +96,48 @@ def _bilinear(z, fr, fc):
             + (z[r0 + 1, c0] * (1 - tc) + z[r0 + 1, c0 + 1] * tc) * tr)
 
 
-def sample_cut(z, src_step, scale, cx, cy, L, W, theta, nx, ny, step):
+def sample_cut(z, src_step, scale, cx, cy, L, W, theta, nx, ny, step, tile_lengths=None):
     """Sample every tile of the cut. theta in radians. Heights are scaled by `scale` but not yet
     by the height multiplier. All tiles share the returned zmin as their datum."""
-    tl, tw = L / nx, W / ny
-    n1, n2 = max(2, round(tl / step)) + 1, max(2, round(tw / step)) + 1
-    du, dv = tl / (n1 - 1), tw / (n2 - 1)
+    lens = list(tile_lengths) if tile_lengths else [L / nx] * nx    # tile lengths along the cut
+    starts = np.concatenate([[0], np.cumsum(lens)])
+    tw = W / ny
+    n2 = max(2, round(tw / step)) + 1
+    dv = tw / (n2 - 1)
     ct, st = np.cos(theta), np.sin(theta)
     src_len, src_wid = (z.shape[0] - 1) * src_step * scale, (z.shape[1] - 1) * src_step * scale
     tiles, outside = [], False
     for j in range(ny):
         for i in range(nx):
-            u = (-L / 2 + i * tl + np.arange(n1) * du)[None, :]
+            tl = lens[i]
+            n1 = max(2, round(tl / step)) + 1
+            du = tl / (n1 - 1)
+            u = (-L / 2 + starts[i] + np.arange(n1) * du)[None, :]
             v = (-W / 2 + j * tw + np.arange(n2) * dv)[:, None]
             x, y = cx + u * ct - v * st, cy + u * st + v * ct
             outside |= bool((x < -1e-6).any() or (y < -1e-6).any() or (x > src_len + 1e-6).any() or (y > src_wid + 1e-6).any())
             h = _bilinear(z, x / (src_step * scale), y / (src_step * scale)) * scale   # h[b, a]
-            tiles.append(dict(i=i, j=j, index=j * nx + i + 1, h=h, du=du, dv=dv, tl=tl, tw=tw))
+            tiles.append(dict(i=i, j=j, index=j * nx + i + 1, h=h, du=du, dv=dv, tl=tl, tw=tw, u0=float(starts[i])))
     zmin = min(t['h'].min() for t in tiles)
     zmax = max(t['h'].max() for t in tiles)
     return dict(tiles=tiles, zmin=zmin, zmax=zmax, outside=outside)
+
+
+def apply_gradient(cut, h_start, h_end, L, ramp='linear'):
+    """Roughness gradient along the length of the cut: the height multiplier goes from h_start
+    at the start of the cut to h_end at its end. The relief is scaled about the mean height of
+    the cut, so the surface stays level on average while it gets rougher. After this the tiles
+    hold final relief; use a height multiplier of 1 downstream."""
+    n = sum(t['h'].size for t in cut['tiles'])
+    ref = sum(t['h'].sum() for t in cut['tiles']) / n
+    for t in cut['tiles']:
+        s = np.clip((t['u0'] + np.arange(t['h'].shape[1]) * t['du']) / L, 0, 1)
+        if ramp == 'smooth':
+            s = s * s * (3 - 2 * s)
+        t['h'] = (h_start + (h_end - h_start) * s)[None, :] * (t['h'] - ref)
+    cut['zmin'] = min(t['h'].min() for t in cut['tiles'])
+    cut['zmax'] = max(t['h'].max() for t in cut['tiles'])
+    return cut
 
 
 def cut_stats(cut, hmul):
@@ -223,22 +248,28 @@ def write_stl(path, V, F, name='terrain tile'):
 
 # ----------------------------------------------------------------------------- export
 def export(z, src_step, src_rec, a, quiet=False):
-    cut = sample_cut(z, src_step, a.scale, a.center[0], a.center[1], a.length, a.width, np.radians(a.angle), a.tiles[0], a.tiles[1], a.step)
-    stats = cut_stats(cut, a.hmul)
+    cut = sample_cut(z, src_step, a.scale, a.center[0], a.center[1], a.length, a.width, np.radians(a.angle), a.tiles[0], a.tiles[1], a.step, a.tile_lengths)
+    grad = a.hmul_end is not None
+    hmul = 1.0 if grad else a.hmul
+    if grad:
+        apply_gradient(cut, a.hmul, a.hmul_end, a.length, a.ramp)
+    stats = cut_stats(cut, hmul)
     os.makedirs(a.out, exist_ok=True)
     depth = 0.0 if a.no_label else a.label_depth
     n, names = len(cut['tiles']), []
     for t in cut['tiles']:
-        V, F = build_tile(t, cut, a.hmul, a.base, a.mode, a.skin, a.rim, depth)
+        V, F = build_tile(t, cut, hmul, a.base, a.mode, a.skin, a.rim, depth)
         if not is_watertight(F):
             sys.exit('tile %d is not a closed mesh' % t['index'])
-        name = '%s_T%0*d_H%s_%.0fx%.0fmm_%s.stl' % (a.prefix, max(2, len(str(n))), t['index'], ('%g' % a.hmul).replace('.', 'p'), t['tl'], t['tw'], a.mode)
+        htag = ('%g' % a.hmul).replace('.', 'p') + (('to' + ('%g' % a.hmul_end).replace('.', 'p')) if grad else '')
+        name = '%s_T%0*d_H%s_%.0fx%.0fmm_%s.stl' % (a.prefix, max(2, len(str(n))), t['index'], htag, t['tl'], t['tw'], a.mode)
         write_stl(os.path.join(a.out, name), V, F, name)
         names.append(name)
         if not quiet:
             print('%s  %d triangles, %.1f cm3, height %.1f mm' % (name, len(F), mesh_volume(V, F) / 1000, V[:, 2].max()))
     rec = {'tool': 'centipede-rough-terrain / terrain cutter (python)', 'source': src_rec,
            'uniform_scale': a.scale, 'height_multiplier': a.hmul,
+           'height_multiplier_end': a.hmul_end, 'ramp': a.ramp if grad else None, 'tile_lengths_mm': a.tile_lengths,
            'cut': {'centre_mm': list(a.center), 'length_mm': a.length, 'width_mm': a.width, 'rotation_deg': a.angle, 'tiles': list(a.tiles), 'grid_step_mm': a.step},
            'body': {'mode': a.mode, 'base_mm': a.base, 'skin_mm': a.skin, 'rim_mm': a.rim, 'back_label_depth_mm': depth},
            'roughness': stats}
@@ -369,12 +400,15 @@ def parse(argv=None):
     g = p.add_argument_group('size and roughness')
     g.add_argument('--scale', type=float, default=1.0, help='uniform scale of X, Y and Z')
     g.add_argument('--hmul', type=float, default=1.0, help='height multiplier (0 flat, 0.5 mild, 1 rough)')
+    g.add_argument('--hmul-end', type=float, default=None, help='roughness gradient: multiplier at the far end of the cut (--hmul is the near end)')
+    g.add_argument('--ramp', choices=['linear', 'smooth'], default='linear', help='gradient profile along the length (smooth = zero slope at both ends)')
     g = p.add_argument_group('cut')
     g.add_argument('--center', type=float, nargs=2, metavar=('X', 'Y'), help='default: centre of the source')
     g.add_argument('--length', type=float, help='default: whole source')
     g.add_argument('--width', type=float, help='default: whole source')
     g.add_argument('--angle', type=float, default=0.0, help='rotation (deg)')
     g.add_argument('--tiles', type=int, nargs=2, default=[3, 1], metavar=('NX', 'NY'), help='tiles along length and width')
+    g.add_argument('--tile-lengths', type=float, nargs='+', metavar='MM', help='unequal tile lengths along the cut, e.g. 267 266 267 (must add up to --length)')
     g.add_argument('--step', type=float, default=0.6, help='mesh grid step (mm)')
     g = p.add_argument_group('printable body')
     g.add_argument('--mode', choices=['solid', 'shell'], default='solid', help='solid flat base, or open-back shell')
@@ -398,6 +432,8 @@ def parse(argv=None):
         elif a.source in ('lab', 'random'):
             sys.exit("these parameters use the height map '%s'; pass it with --source" % s['type'][5:])
         a.scale, a.hmul = r['uniform_scale'], r['height_multiplier']
+        a.hmul_end, a.tile_lengths = r.get('height_multiplier_end'), r.get('tile_lengths_mm')
+        a.ramp = r.get('ramp') or 'linear'
         a.center, a.length, a.width, a.angle, a.tiles, a.step = c['centre_mm'], c['length_mm'], c['width_mm'], c['rotation_deg'], c['tiles'], c['grid_step_mm']
         a.mode, a.base, a.skin, a.rim, a.label_depth = b['mode'], b['base_mm'], b['skin_mm'], b['rim_mm'], b['back_label_depth_mm']
         a.no_label = a.label_depth <= 0
@@ -411,6 +447,10 @@ def main(argv=None):
     a.center = list(a.center) if a.center else [src_len / 2, src_wid / 2]
     a.length = a.length or src_len
     a.width = a.width or src_wid
+    if a.tile_lengths:
+        if abs(sum(a.tile_lengths) - a.length) > 1e-6:
+            sys.exit('--tile-lengths add up to %g mm but the cut is %g mm long' % (sum(a.tile_lengths), a.length))
+        a.tiles = [len(a.tile_lengths), a.tiles[1]]
     if a.gui:
         CutGui(z, src_step, src_rec, a).show()
     else:
